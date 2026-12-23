@@ -19,7 +19,8 @@ const handleSubmit = async (): Promise<void> => {
   }
   loading.value = true
   try {
-    const response = await register(form.value)
+    const response = await register({ ...form.value, username: form.value.username.trim(),
+      nickname: form.value.nickname.trim(), email: form.value.email.trim() })
     if (response.code === 200) {
       ElMessage.success('注册成功，请登录')
       await router.replace('/login')
@@ -38,13 +39,13 @@ const handleSubmit = async (): Promise<void> => {
   <AuthFrame title="创建账号" description="加入后可以发布文章、参与讨论并保存个人资料。">
     <el-form class="auth-form" :model="form" label-position="top" @submit.prevent="handleSubmit">
       <el-form-item label="用户名" prop="username">
-        <el-input v-model="form.username" autocomplete="username" placeholder="用于登录" />
+        <el-input v-model="form.username" maxlength="50" autocomplete="username" placeholder="用于登录" />
       </el-form-item>
       <el-form-item label="昵称" prop="nickname">
-        <el-input v-model="form.nickname" autocomplete="nickname" placeholder="文章和评论中的署名" />
+        <el-input v-model="form.nickname" maxlength="50" autocomplete="nickname" placeholder="文章和评论中的署名" />
       </el-form-item>
       <el-form-item label="邮箱" prop="email">
-        <el-input v-model="form.email" type="email" autocomplete="email" placeholder="name@example.com" />
+        <el-input v-model="form.email" maxlength="100" type="email" autocomplete="email" placeholder="name@example.com" />
       </el-form-item>
       <el-form-item label="密码" prop="password">
         <el-input

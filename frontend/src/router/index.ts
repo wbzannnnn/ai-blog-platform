@@ -36,12 +36,19 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/agent',
     name: 'ChatAgent',
-    component: () => import('../views/ChatAgent.vue')
+    component: () => import('../views/ChatAgent.vue'),
+    meta: { requiresAuth: true }
   },
   {
     path: '/analytics',
     name: 'Analytics',
     component: () => import('../views/AnalyticsView.vue')
+  },
+  {
+    path: '/my-posts',
+    name: 'MyPosts',
+    component: () => import('../views/MyPosts.vue'),
+    meta: { requiresAuth: true }
   },
   {
     path: '/write',

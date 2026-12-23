@@ -3,5 +3,5 @@ import { RouterView } from 'vue-router'
 </script>
 
 <template>
-  <RouterView />
+  <RouterView :key="$route.path === '/write' ? $route.fullPath : $route.path" />
 </template>

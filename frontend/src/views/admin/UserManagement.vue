@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { Delete, Edit, Search } from '@element-plus/icons-vue'
+import { getApiErrorMessage } from '@/utils/errors'
 import { ElMessage } from 'element-plus'
 import { getUsers, updateUser, deleteUser } from '../../api/admin'
 import type { UserResponse } from '../../api/types'
@@ -38,7 +39,7 @@ const loadUsers = async (page = 0) => {
       totalElements.value = response.data.totalElements
     }
   } catch (error) {
-    console.error('加载用户失败', error)
+    ElMessage.error(getApiErrorMessage(error, '加载用户失败'))
   }
 }
 
@@ -50,7 +51,7 @@ const handleEdit = (user: UserResponse) => {
     email: user.email,
     nickname: user.nickname,
     role: user.role,
-    enabled: true
+    enabled: user.enabled ?? false
   }
   showDialog.value = true
 }
@@ -78,12 +79,12 @@ const handleSave = async () => {
     showDialog.value = false
     loadUsers(currentPage.value)
   } catch (error) {
-    ElMessage.error('操作失败')
+    ElMessage.error(getApiErrorMessage(error, '操作失败'))
   }
 }
 
 const handleDelete = async (id: number) => {
-  if (!confirm('确定要删除该用户吗？')) return
+  if (!confirm('将永久删除该用户及关联文章、评论和点赞，确定继续吗？')) return
   try {
     const response = await deleteUser(id)
     if (response.code === 200) {
@@ -91,7 +92,7 @@ const handleDelete = async (id: number) => {
       loadUsers(currentPage.value)
     }
   } catch (error) {
-    ElMessage.error('删除失败')
+    ElMessage.error(getApiErrorMessage(error, '删除失败'))
   }
 }
 
@@ -128,13 +129,13 @@ onMounted(() => {
       <div class="card-header">
         <el-input 
           v-model="searchKeyword" 
-          placeholder="搜索用户名或邮箱..." 
+          placeholder="本页搜索用户名或邮箱"
           class="search-input"
           :prefix-icon="Search"
         />
       </div>
 
-      <el-table :data="filteredUsers" border="false" class="data-table">
+      <el-table :data="filteredUsers" :border="false" class="data-table">
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="username" label="用户名" min-width="120">
           <template #default="scope">
@@ -149,6 +150,9 @@ onMounted(() => {
               {{ getRoleText(scope.row.role) }}
             </el-tag>
           </template>
+        </el-table-column>
+        <el-table-column label="状态" width="88">
+          <template #default="{ row }"><el-tag :type="row.enabled ? 'success' : 'info'">{{ row.enabled ? '启用' : '禁用' }}</el-tag></template>
         </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" width="180">
           <template #default="scope">

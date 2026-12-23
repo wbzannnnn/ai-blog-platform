@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref } from 'vue'
 import { isAxiosError } from 'axios'
 import { Clock, Delete, Plus, Promotion, Refresh, User } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import SiteHeader from '@/components/SiteHeader.vue'
 import { getAgentOverview, getRecommendedQuestions, sendMessage } from '@/api/agent'
 import type { AgentArticleSource, AgentOverview } from '@/api/agent'
-import { getPosts } from '@/api/post'
-import type { PostResponse } from '@/api/types'
+import { useAuthStore } from '@/stores/auth'
 import { getApiErrorMessage } from '@/utils/errors'
 import { renderMarkdown } from '@/utils/markdown'
 
@@ -27,8 +26,9 @@ interface StoredConversation {
   messages: Message[]
 }
 
-const HISTORY_STORAGE_KEY = 'agentConversationHistory'
-const ACTIVE_CONVERSATION_KEY = 'agentConversationId'
+const owner = useAuthStore().user?.id
+const HISTORY_STORAGE_KEY = 'agentConversationHistory:' + owner
+const ACTIVE_CONVERSATION_KEY = 'agentConversationId:' + owner
 const ARTICLE_PAGE_SIZE = 10
 const MAX_STORED_CONVERSATIONS = 30
 const MAX_STORED_MESSAGES = 80
@@ -63,17 +63,13 @@ const overview = ref<AgentOverview | null>(null)
 const inputText = ref('')
 const loading = ref(false)
 const overviewLoading = ref(false)
-const visibleArticleCount = ref(ARTICLE_PAGE_SIZE)
+const nextIndexPage = ref(1)
 const historyOpen = ref(false)
 const chatContainer = ref<HTMLDivElement | null>(null)
 let abortController: AbortController | null = null
 
-const articleIndex = computed(() => {
-  const articles = overview.value?.articles
-  return articles?.length ? articles : (overview.value?.recentArticles || [])
-})
-const visibleArticles = computed(() => articleIndex.value.slice(0, visibleArticleCount.value))
-const remainingArticleCount = computed(() => Math.max(0, articleIndex.value.length - visibleArticles.value.length))
+const visibleArticles = computed(() => overview.value?.articles ?? [])
+const remainingArticleCount = computed(() => Math.max(0, (overview.value?.publishedCount ?? 0) - visibleArticles.value.length))
 
 const persistConversations = (): void => {
   const stored = conversations.value
@@ -81,7 +77,11 @@ const persistConversations = (): void => {
     .slice(0, MAX_STORED_CONVERSATIONS)
     .map(item => ({ ...item, messages: cloneMessages(item.messages.slice(-MAX_STORED_MESSAGES)) }))
   conversations.value = stored
-  localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(stored))
+  try {
+    localStorage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(stored))
+  } catch {
+    ElMessage.warning('本地存储空间不足，本次对话仅保留在当前页面')
+  }
 }
 
 const scrollToBottom = (): void => {
@@ -138,17 +138,18 @@ const handleSend = async (): Promise<void> => {
   const controller = abortController
   try {
     const response = await sendMessage(question, conversationId.value, controller.signal)
+    if (abortController !== controller) return
     if (response.code === 200 && response.data) {
       addMessage('assistant', response.data.answer, response.data.sources ?? [])
     } else {
       addMessage('assistant', response.message || '服务暂时不可用')
     }
   } catch (error: unknown) {
+    if (controller !== abortController) return
     if (isAxiosError(error) && error.code === 'ERR_CANCELED') return
     addMessage('assistant', getApiErrorMessage(error, '服务暂时不可用，请稍后重试'))
   } finally {
-    if (abortController === controller) abortController = null
-    loading.value = false
+    if (abortController === controller) handleStop()
   }
 }
 
@@ -157,6 +158,8 @@ const handleStop = (): void => {
   abortController = null
   loading.value = false
 }
+
+onBeforeUnmount(handleStop)
 
 const handleKeyDown = (event: KeyboardEvent): void => {
   if (event.key === 'Enter' && !event.shiftKey) {
@@ -219,34 +222,12 @@ const formatHistoryTime = (timestamp: number): string => {
   return date.toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })
 }
 
-const postToArticleSource = (post: PostResponse): AgentArticleSource => {
-  const summary = (post.summary || post.content || '')
-    .replace(/[#*`>\[\]()\r\n-]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return { id: post.id, title: post.title, summary: summary.slice(0, 150) || '该文章暂未提供摘要。' }
-}
-
-const fetchCompleteArticleIndex = async (expectedCount: number): Promise<AgentArticleSource[]> => {
-  const response = await getPosts(0, Math.max(10, expectedCount))
-  if (response.code !== 200 || !response.data) return []
-  return (response.data.content || []).map(postToArticleSource)
-}
-
 const loadAgentOverview = async (): Promise<boolean> => {
   overviewLoading.value = true
   try {
     const response = await getAgentOverview()
     if (response.code === 200 && response.data) {
-      let data = response.data
-      if ((data.articles?.length || 0) < data.publishedCount) {
-        try {
-          const completeArticles = await fetchCompleteArticleIndex(data.publishedCount)
-          if (completeArticles.length) data = { ...data, articles: completeArticles }
-        } catch {
-          // 兼容尚未重启的旧版后端；补齐失败时仍保留最近文章。
-        }
-      }
+      const data = response.data
       overview.value = data
       recommendedQuestions.value = data.recommendedQuestions ?? []
       return true
@@ -260,14 +241,32 @@ const loadAgentOverview = async (): Promise<boolean> => {
 }
 
 const refreshArticleIndex = async (): Promise<void> => {
-  visibleArticleCount.value = ARTICLE_PAGE_SIZE
+  if (overviewLoading.value) return
+  nextIndexPage.value = 1
   const loaded = await loadAgentOverview()
   if (loaded) ElMessage.success(`文章索引已更新，共 ${overview.value?.publishedCount || 0} 篇`)
   else ElMessage.error('文章索引更新失败')
 }
 
-const loadMoreArticles = (): void => {
-  visibleArticleCount.value += ARTICLE_PAGE_SIZE
+const loadMoreArticles = async (): Promise<void> => {
+  if (!overview.value || overviewLoading.value) return
+  overviewLoading.value = true
+  try {
+    const { data } = await getAgentOverview(nextIndexPage.value)
+    const current = overview.value
+    const ids = new Set(current.articles.map(item => item.id))
+    if (data.publishedCount !== current.publishedCount || data.articles.some(item => ids.has(item.id))) {
+      nextIndexPage.value = 1
+      await loadAgentOverview()
+      return
+    }
+    current.articles.push(...data.articles)
+    nextIndexPage.value++
+  } catch {
+    ElMessage.error('加载更多文章失败，请重试')
+  } finally {
+    overviewLoading.value = false
+  }
 }
 
 onMounted(async () => {
@@ -362,7 +361,7 @@ onMounted(async () => {
                 </RouterLink>
               </li>
             </ol>
-            <button v-if="remainingArticleCount" class="load-more-button" type="button" @click="loadMoreArticles">
+            <button v-if="remainingArticleCount" class="load-more-button" :disabled="overviewLoading" type="button" @click="loadMoreArticles">
               再显示 {{ Math.min(ARTICLE_PAGE_SIZE, remainingArticleCount) }} 篇
               <span>还有 {{ remainingArticleCount }} 篇</span>
             </button>

@@ -118,7 +118,7 @@ watch(() => route.query.q, (value) => {
             <p>{{ excerpt(post) }}</p>
             <div class="article-meta">
               <span>{{ post.author.nickname }}</span>
-              <time :datetime="new Date(post.createdAt).toISOString()">{{ formatDate(post.createdAt) }}</time>
+              <time :datetime="new Date(post.createdAt).toISOString()">{{ formatDate(post.updatedAt) }}</time>
               <span><el-icon><View /></el-icon>{{ post.viewCount }}</span>
               <span><el-icon><ChatLineRound /></el-icon>{{ post.commentCount }}</span>
               <span><el-icon><Pointer /></el-icon>{{ post.likeCount }}</span>

@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { ChatLineRound, Clock, Document, Pointer, User, View } from '@element-plus/icons-vue'
 import { getPendingPosts, getUsers } from '@/api/admin'
+import { getOverview } from '@/api/analytics'
 import { getPosts } from '@/api/post'
 import type { PostResponse } from '@/api/types'
 
@@ -23,10 +24,11 @@ const loadDashboard = async (): Promise<void> => {
   loading.value = true
   loadError.value = ''
   try {
-    const [usersResponse, postsResponse, pendingResponse] = await Promise.all([
+    const [usersResponse, postsResponse, pendingResponse, overview] = await Promise.all([
       getUsers(0, 1),
       getPosts(0, 5),
-      getPendingPosts(0, 1)
+      getPendingPosts(0, 1),
+      getOverview()
     ])
     const currentPosts = postsResponse.data?.content ?? []
     recentPosts.value = currentPosts
@@ -34,9 +36,9 @@ const loadDashboard = async (): Promise<void> => {
       users: usersResponse.data?.totalElements ?? 0,
       posts: postsResponse.data?.totalElements ?? 0,
       pending: pendingResponse.data?.totalElements ?? 0,
-      pageViews: currentPosts.reduce((sum, post) => sum + post.viewCount, 0),
-      pageLikes: currentPosts.reduce((sum, post) => sum + post.likeCount, 0),
-      pageComments: currentPosts.reduce((sum, post) => sum + post.commentCount, 0)
+      pageViews: overview.data.totalViews,
+      pageLikes: overview.data.totalLikes,
+      pageComments: overview.data.totalComments
     }
   } catch {
     loadError.value = '数据加载失败，请确认后端服务可用'
@@ -68,9 +70,9 @@ onMounted(() => void loadDashboard())
         <div class="stat-item"><el-icon><User /></el-icon><div><strong>{{ stats.users }}</strong><span>用户总数</span></div></div>
         <div class="stat-item"><el-icon><Document /></el-icon><div><strong>{{ stats.posts }}</strong><span>已发布文章</span></div></div>
         <div class="stat-item attention"><el-icon><Clock /></el-icon><div><strong>{{ stats.pending }}</strong><span>待审核文章</span></div></div>
-        <div class="stat-item"><el-icon><View /></el-icon><div><strong>{{ stats.pageViews }}</strong><span>本页文章阅读</span></div></div>
-        <div class="stat-item"><el-icon><Pointer /></el-icon><div><strong>{{ stats.pageLikes }}</strong><span>本页文章点赞</span></div></div>
-        <div class="stat-item"><el-icon><ChatLineRound /></el-icon><div><strong>{{ stats.pageComments }}</strong><span>本页文章评论</span></div></div>
+        <div class="stat-item"><el-icon><View /></el-icon><div><strong>{{ stats.pageViews }}</strong><span>全站文章阅读</span></div></div>
+        <div class="stat-item"><el-icon><Pointer /></el-icon><div><strong>{{ stats.pageLikes }}</strong><span>全站文章点赞</span></div></div>
+        <div class="stat-item"><el-icon><ChatLineRound /></el-icon><div><strong>{{ stats.pageComments }}</strong><span>全站文章评论</span></div></div>
       </section>
 
       <section class="recent-section" aria-labelledby="recent-heading">
@@ -89,7 +91,7 @@ onMounted(() => void loadDashboard())
             </el-table-column>
             <el-table-column prop="viewCount" label="阅读" width="90" />
             <el-table-column prop="createdAt" label="发布日期" width="140">
-              <template #default="scope">{{ formatDate(scope.row.createdAt) }}</template>
+              <template #default="scope">{{ formatDate(scope.row.updatedAt) }}</template>
             </el-table-column>
           </el-table>
         </div>

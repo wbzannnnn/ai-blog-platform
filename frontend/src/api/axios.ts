@@ -24,11 +24,11 @@ instance.interceptors.response.use(
     return response.data
   },
   (error) => {
-    console.error('Response error:', error)
+    const sentToken = error.config?.headers?.Authorization
     const isLoginRequest = error.config?.url === '/auth/login'
-    if (error.response?.status === 401 && !isLoginRequest) {
+    if (error.response?.status === 401 && !isLoginRequest && sentToken === 'Bearer ' + useAuthStore().token) {
       useAuthStore().logout()
-      window.location.href = '/login'
+      window.location.replace('/login?redirect=' + encodeURIComponent(location.pathname + location.search))
     }
     return Promise.reject(error)
   }

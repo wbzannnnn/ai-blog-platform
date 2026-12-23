@@ -29,7 +29,7 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref(localStorage.getItem('token') ?? '')
   const user = ref<UserResponse | null>(readStoredUser())
 
-  const isLoggedIn = computed(() => Boolean(token.value))
+  const isLoggedIn = computed(() => Boolean(token.value && user.value))
   const isAdmin = computed(() => user.value?.role === 'ADMIN')
 
   const setSession = (session: AuthSession): void => {

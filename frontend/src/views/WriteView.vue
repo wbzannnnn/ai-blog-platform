@@ -1,18 +1,54 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
+import { useRouter, useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router'
 import { DocumentChecked, MagicStick, Promotion, View } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import SiteHeader from '@/components/SiteHeader.vue'
 import SiteFooter from '@/components/SiteFooter.vue'
 import { generateArticle, generateSummary, generateTags } from '@/api/ai'
-import { createPost } from '@/api/post'
+import { createPost, getForEdit, updatePost } from '@/api/post'
 import type { AiGenerateRequest, PostCreateRequest } from '@/api/types'
 import { getApiErrorMessage } from '@/utils/errors'
 import { renderMarkdown } from '@/utils/markdown'
 
 const router = useRouter()
 const form = ref<PostCreateRequest>({ title: '', content: '', summary: '', isAiGenerated: false, tags: [] })
+const route = useRoute()
+const editingId = route.query.id == null ? null : Number(route.query.id)
+const loading = ref(editingId !== null)
+const loadError = ref('')
+const previousStatus = ref('')
+const feedback = ref('')
+const initial = ref(JSON.stringify(form.value))
+const dirty = computed(() => initial.value !== JSON.stringify(form.value))
+const confirmLeave = () => !dirty.value || window.confirm('还有未保存的修改，确定离开吗？')
+const warnBeforeClose = (event: BeforeUnloadEvent) => {
+  if (dirty.value) {
+    event.preventDefault()
+    event.returnValue = ''
+  }
+}
+onBeforeRouteLeave(confirmLeave)
+onBeforeRouteUpdate(confirmLeave)
+onMounted(async () => {
+  window.addEventListener('beforeunload', warnBeforeClose)
+  if (editingId === null) return
+  try {
+    if (!Number.isSafeInteger(editingId) || editingId <= 0) throw new Error()
+    const { data } = await getForEdit(editingId)
+    form.value = { title: data.title, content: data.content, summary: data.summary || '',
+      updatedAt: data.updatedAt, isAiGenerated: data.isAiGenerated, tags: data.tags.map(t => t.name) }
+    previousStatus.value = data.status
+    if (data.moderationStatus === 'REJECTED') feedback.value = data.moderationResult
+    initial.value = JSON.stringify(form.value)
+  } catch (error) {
+    loadError.value = getApiErrorMessage(error, '文章读取失败，请返回我的文章重试')
+  } finally {
+    loading.value = false
+  }
+})
+onBeforeUnmount(() => window.removeEventListener('beforeunload', warnBeforeClose))
+
 const aiAction = ref<'article' | 'summary' | 'tags' | null>(null)
 const posting = ref(false)
 const showTagDialog = ref(false)
@@ -25,6 +61,7 @@ const handleAiGenerate = async (): Promise<void> => {
     ElMessage.warning('请先输入文章标题')
     return
   }
+  if (form.value.content.trim() && !window.confirm('生成初稿将替换现有正文、摘要和标签，确定继续吗？')) return
   aiAction.value = 'article'
   try {
     const request: AiGenerateRequest = { topic: form.value.title, length: 1000 }
@@ -34,7 +71,8 @@ const handleAiGenerate = async (): Promise<void> => {
       form.value.summary = response.data.summary
       form.value.tags = response.data.tags
       form.value.isAiGenerated = true
-      ElMessage.success('文章内容已生成')
+      if (!response.data.summary || !response.data.tags.length) ElMessage.warning('正文已生成，缺失的摘要或标签可单独重试')
+      else ElMessage.success('文章内容已生成')
     }
   } catch (error: unknown) {
     ElMessage.error(getApiErrorMessage(error, 'AI 生成失败'))
@@ -75,17 +113,21 @@ const handleGenerateTags = async (): Promise<void> => {
   }
 }
 
-const submitPost = async (status: 'DRAFT' | 'PUBLISHED'): Promise<void> => {
-  if (!form.value.title.trim() || (status === 'PUBLISHED' && !form.value.content.trim())) {
+const submitPost = async (status: 'DRAFT' | 'PENDING_REVIEW'): Promise<void> => {
+  if (!form.value.title.trim() || (status === 'PENDING_REVIEW' && !form.value.content.trim())) {
     ElMessage.warning(status === 'DRAFT' ? '请输入文章标题' : '请填写文章标题和内容')
     return
   }
+  if (posting.value || aiAction.value) return
+  if (previousStatus.value === 'PUBLISHED' && !window.confirm('保存或送审后，当前文章会暂时下线。审核通过后将重新公开。继续吗？')) return
   posting.value = true
   try {
-    const response = await createPost({ ...form.value, status })
+    const payload = { ...form.value, title: form.value.title.trim(), status }
+    const response = editingId === null ? await createPost(payload) : await updatePost(editingId, payload)
     if (response.code === 200 && response.data) {
-      ElMessage.success(status === 'DRAFT' ? '草稿已保存' : '文章已提交')
-      await router.push(`/post/${response.data.id}`)
+      initial.value = JSON.stringify(form.value)
+      ElMessage.success(response.data.status === 'DRAFT' ? '草稿已保存' : '已提交审核，通过后将自动公开')
+      await router.replace('/my-posts')
     } else {
       ElMessage.error(response.message || '提交失败')
     }
@@ -104,6 +146,10 @@ const addTag = (): void => {
 const confirmAddTag = (): void => {
   const tag = newTagValue.value.trim()
   if (!tag) return
+  if ((form.value.tags?.length || 0) >= 12) {
+    ElMessage.warning('最多添加 12 个标签')
+    return
+  }
   if (form.value.tags?.includes(tag)) {
     ElMessage.warning('该标签已存在')
     return
@@ -120,30 +166,34 @@ const removeTag = (tag: string): void => {
 <template>
   <div class="write-page">
     <SiteHeader />
-    <main>
+    <main v-if="loading"><el-skeleton :rows="6" animated /></main>
+    <main v-else-if="loadError"><el-alert :title="loadError" type="error" :closable="false" /><RouterLink to="/my-posts">返回我的文章</RouterLink></main>
+    <main v-else>
       <header class="editor-header">
-        <div><p>EDITOR</p><h1>新文章</h1></div>
+        <div><p><RouterLink to="/my-posts">我的文章</RouterLink> / {{ dirty ? '有未保存的修改' : '编辑器' }}</p><h1>{{ editingId ? '编辑文章' : '新文章' }}</h1></div>
         <div class="publish-actions">
-          <el-button :loading="posting" @click="submitPost('DRAFT')"><el-icon><DocumentChecked /></el-icon>保存草稿</el-button>
-          <el-button type="primary" :loading="posting" @click="submitPost('PUBLISHED')"><el-icon><Promotion /></el-icon>发布文章</el-button>
+          <el-button :loading="posting" :disabled="!!aiAction" @click="submitPost('DRAFT')"><el-icon><DocumentChecked /></el-icon>保存草稿</el-button>
+          <el-button type="primary" :loading="posting" :disabled="!!aiAction" @click="submitPost('PENDING_REVIEW')"><el-icon><Promotion /></el-icon>提交审核</el-button>
         </div>
       </header>
 
+      <el-alert v-if="feedback" type="warning" :closable="false" title="退回原因" :description="feedback" />
+      <el-alert v-else-if="previousStatus === 'PENDING_REVIEW'" type="info" :closable="false" title="这篇文章正在审核，保存草稿将撤回本次申请。" />
       <section class="ai-toolbar" aria-label="AI 写作工具">
         <span>AI 辅助</span>
-        <el-button :loading="aiAction === 'article'" :disabled="aiAction !== null" @click="handleAiGenerate"><el-icon><MagicStick /></el-icon>生成初稿</el-button>
-        <el-button :loading="aiAction === 'summary'" :disabled="aiAction !== null" @click="handleGenerateSummary">生成摘要</el-button>
-        <el-button :loading="aiAction === 'tags'" :disabled="aiAction !== null" @click="handleGenerateTags">生成标签</el-button>
+        <el-button :loading="aiAction === 'article'" :disabled="aiAction !== null || posting" @click="handleAiGenerate"><el-icon><MagicStick /></el-icon>生成初稿</el-button>
+        <el-button :loading="aiAction === 'summary'" :disabled="aiAction !== null || posting" @click="handleGenerateSummary">生成摘要</el-button>
+        <el-button :loading="aiAction === 'tags'" :disabled="aiAction !== null || posting" @click="handleGenerateTags">生成标签</el-button>
       </section>
 
-      <form class="editor-form" @submit.prevent>
+      <fieldset class="editor-form" :disabled="posting || !!aiAction">
         <label for="article-title">标题</label>
         <input id="article-title" v-model="form.title" class="title-input" maxlength="120" placeholder="文章标题" />
 
         <div class="meta-grid">
           <div class="field-group">
             <label for="article-summary">摘要</label>
-            <el-input id="article-summary" v-model="form.summary" type="textarea" :rows="3" maxlength="300" show-word-limit placeholder="简要概括文章内容" />
+            <el-input id="article-summary" v-model="form.summary" type="textarea" :rows="3" maxlength="500" show-word-limit placeholder="简要概括文章内容" />
           </div>
           <div class="field-group">
             <span class="field-label">创作方式</span>
@@ -154,7 +204,7 @@ const removeTag = (tag: string): void => {
         <div class="tags-section">
           <span class="field-label">标签</span>
           <div class="tag-list">
-            <el-tag v-for="tag in form.tags" :key="tag" closable @close="removeTag(tag)">{{ tag }}</el-tag>
+            <el-tag v-for="tag in form.tags" :key="tag" :closable="!posting && !aiAction" @close="removeTag(tag)">{{ tag }}</el-tag>
             <el-button size="small" @click="addTag">添加标签</el-button>
           </div>
         </div>
@@ -168,16 +218,16 @@ const removeTag = (tag: string): void => {
           v-if="editorMode === 'edit'"
           v-model="form.content"
           type="textarea"
-          :rows="24"
+          :rows="20" maxlength="100000" show-word-limit
           resize="vertical"
           class="content-editor"
           placeholder="开始写作"
         />
         <article v-else class="preview-panel" v-html="previewDocument.html"></article>
-      </form>
+      </fieldset>
     </main>
 
-    <el-dialog v-model="showTagDialog" title="添加标签" width="400px" :close-on-click-modal="false">
+    <el-dialog v-model="showTagDialog" title="添加标签" width="min(92vw, 400px)" :close-on-click-modal="false">
       <el-input v-model="newTagValue" maxlength="20" placeholder="标签名称" @keyup.enter="confirmAddTag" />
       <template #footer><el-button @click="showTagDialog = false">取消</el-button><el-button type="primary" :disabled="!newTagValue.trim()" @click="confirmAddTag">添加</el-button></template>
     </el-dialog>
@@ -194,7 +244,7 @@ main { width: min(calc(100% - var(--space-8)), 1040px); margin: 0 auto; padding:
 .publish-actions { display: flex; gap: var(--space-3); }
 .ai-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); padding: var(--space-4) 0; border-bottom: 1px solid var(--color-border); }
 .ai-toolbar > span { margin-right: auto; color: var(--color-text-secondary); font-size: var(--font-size-sm); font-weight: 600; }
-.editor-form { display: grid; gap: var(--space-4); padding-top: var(--space-8); }
+.editor-form { margin: 0; padding: 0; min-width: 0; border: 0; display: grid; gap: var(--space-4); padding-top: var(--space-8); }
 .editor-form > label, .field-label, .field-group label { color: var(--color-text-secondary); font-size: var(--font-size-xs); font-weight: 700; }
 .title-input { width: 100%; padding: var(--space-2) 0 var(--space-4); border: 0; border-bottom: 1px solid var(--color-border-strong); background: transparent; color: var(--color-text); font-family: var(--font-serif); font-size: var(--font-size-2xl); outline: 0; }
 .title-input:focus { border-color: var(--color-brand); }

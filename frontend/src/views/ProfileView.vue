@@ -73,8 +73,8 @@ const handleAvatarUpload = async (event: Event): Promise<void> => {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (!file) return
-  if (!file.type.startsWith('image/')) {
-    ElMessage.warning('请选择图片文件')
+  if (!['image/jpeg', 'image/png'].includes(file.type)) {
+    ElMessage.warning('请选择 PNG 或 JPEG 图片')
     return
   }
   if (file.size > 2 * 1024 * 1024) {
@@ -123,7 +123,7 @@ onMounted(() => void loadProfile())
               ref="fileInput"
               class="visually-hidden"
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg"
               :disabled="uploading"
               @change="handleAvatarUpload"
             />

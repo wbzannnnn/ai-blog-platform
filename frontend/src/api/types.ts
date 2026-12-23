@@ -5,6 +5,7 @@ export interface UserResponse {
   nickname: string
   avatar: string
   role: string
+  enabled?: boolean
   createdAt: number
 }
 
@@ -78,6 +79,7 @@ export interface PostCreateRequest {
   summary?: string
   isAiGenerated?: boolean
   tags?: string[]
+  updatedAt?: number
   status?: string
 }
 

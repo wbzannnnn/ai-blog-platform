@@ -74,6 +74,7 @@ watch(() => route.fullPath, closeMobile)
             </button>
             <template #dropdown>
               <el-dropdown-menu>
+                <el-dropdown-item @click="router.push('/my-posts')">我的文章</el-dropdown-item>
                 <el-dropdown-item @click="router.push('/profile')">个人资料</el-dropdown-item>
                 <el-dropdown-item v-if="isAdmin" @click="router.push('/admin/dashboard')">管理后台</el-dropdown-item>
                 <el-dropdown-item divided @click="handleLogout">退出登录</el-dropdown-item>
@@ -100,6 +101,7 @@ watch(() => route.fullPath, closeMobile)
       <RouterLink v-for="item in navItems" :key="item.label" :to="item.to" class="mobile-link" @click="closeMobile">
         {{ item.label }}
       </RouterLink>
+      <RouterLink v-if="isLoggedIn" class="mobile-link" to="/my-posts" @click="closeMobile">我的文章</RouterLink>
       <RouterLink v-if="isLoggedIn" class="mobile-link" to="/profile" @click="closeMobile">个人资料</RouterLink>
       <RouterLink v-if="isAdmin" class="mobile-link" to="/admin/dashboard" @click="closeMobile">管理后台</RouterLink>
       <RouterLink v-if="!isLoggedIn" class="mobile-link" to="/login" @click="closeMobile">登录</RouterLink>

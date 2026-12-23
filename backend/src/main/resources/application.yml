@@ -5,7 +5,7 @@ spring:
     password: ${DB_PASSWORD:}
   ai:
     dashscope:
-      api-key: ${DASHSCOPE_API_KEY:}
+      api-key: ${DASHSCOPE_API_KEY:offline}
       chat:
         options:
           model: ${DASHSCOPE_MODEL:qwen-plus}
@@ -20,19 +20,25 @@ spring:
 
 mybatis-plus:
   mapper-locations: classpath:mappers/*.xml
-  type-aliases-package: com.lanou.springaidemo.entity
+  type-aliases-package: com.aiblog.entity
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
 
 app:
   upload:
     dir: ${UPLOAD_DIR:uploads}
 
 jwt:
-  secret: ${JWT_SECRET:local-only-change-this-secret-please-32-chars}
+  secret: ${JWT_SECRET}
   expiration: ${JWT_EXPIRATION:86400000}
 
 server:
   port: ${PORT:8080}
 
+
+---
+spring:
+  config:
+    activate:
+      on-profile: local
+    import: optional:file:./src/main/resources/application-local.yml

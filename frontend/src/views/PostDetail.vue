@@ -60,6 +60,20 @@ const getAllCommentIds = (list: CommentResponse[]): number[] => list.flatMap((co
   ...getAllCommentIds(comment.replies ?? [])
 ])
 
+// 展平同一讨论下的多级回复，保留回复对象，不让深层评论消失。
+const threadReplies = (root: CommentResponse) => {
+  const items: { reply: CommentResponse, to: string }[] = []
+  const walk = (node: CommentResponse) => {
+    for (const reply of node.replies ?? []) {
+      items.push({ reply, to: node.author.nickname })
+      walk(reply)
+    }
+  }
+  walk(root)
+  return items
+}
+const liking = ref(new Set<number>())
+
 const loadPost = async (): Promise<void> => {
   const id = Number(route.params.id)
   if (!Number.isInteger(id) || id <= 0) {
@@ -162,6 +176,8 @@ const handleLikeComment = async (commentId: number): Promise<void> => {
     ElMessage.warning('请先登录')
     return
   }
+  if (liking.value.has(commentId)) return
+  liking.value.add(commentId)
   const comment = findComment(comments.value, commentId)
   try {
     if (likedComments.value.has(commentId)) {
@@ -175,6 +191,8 @@ const handleLikeComment = async (commentId: number): Promise<void> => {
     }
   } catch (error: unknown) {
     ElMessage.error(getApiErrorMessage(error, '操作失败，请稍后重试'))
+  } finally {
+    liking.value.delete(commentId)
   }
 }
 
@@ -235,7 +253,7 @@ onMounted(async () => {
           <div class="article-meta">
             <div class="author-block">
               <el-avatar :size="36" :src="post.author.avatar" />
-              <div><strong>{{ post.author.nickname }}</strong><span>{{ formatDate(post.createdAt) }}</span></div>
+              <div><strong>{{ post.author.nickname }}</strong><span>{{ formatDate(post.updatedAt) }}</span></div>
             </div>
             <span>{{ readingTime }} 分钟阅读</span>
             <span>{{ post.viewCount }} 次阅读</span>
@@ -311,23 +329,23 @@ onMounted(async () => {
                   </div>
 
                   <div v-if="replyingTo === comment.id" :id="`reply-input-${comment.id}`" class="reply-composer">
-                    <el-input v-model="replyContent" type="textarea" :rows="2" :placeholder="`回复 ${replyTargetNickname}`" />
+                    <el-input v-model="replyContent" maxlength="1000" type="textarea" :rows="2" :placeholder="`回复 ${replyTargetNickname}`" />
                     <div><el-button @click="cancelReply">取消</el-button><el-button type="primary" :loading="submittingReply" @click="handleReplySubmit(comment.id)">回复</el-button></div>
                   </div>
 
                   <div v-if="comment.replies?.length" class="replies">
-                    <article v-for="reply in comment.replies" :key="reply.id" class="reply-item">
+                    <article v-for="{ reply, to } in threadReplies(comment)" :key="reply.id" class="reply-item">
                       <header class="comment-header">
                         <el-avatar :size="28" :src="reply.author.avatar" />
                         <div><strong>{{ reply.author.nickname }}</strong><span>{{ formatDate(reply.createdAt) }}</span></div>
                       </header>
-                      <p>{{ reply.content }}</p>
+                      <p><strong>回复 {{ to }} · </strong>{{ reply.content }}</p>
                       <div class="comment-actions">
                         <button type="button" :class="{ active: likedComments.has(reply.id) }" :aria-pressed="likedComments.has(reply.id)" @click="handleLikeComment(reply.id)"><el-icon><Pointer /></el-icon> 点赞 {{ reply.likeCount }}</button>
                         <button type="button" @click="startReply(reply.id, reply.author.nickname)">回复</button>
                       </div>
                       <div v-if="replyingTo === reply.id" :id="`reply-input-${reply.id}`" class="reply-composer">
-                        <el-input v-model="replyContent" type="textarea" :rows="2" :placeholder="`回复 ${replyTargetNickname}`" />
+                        <el-input v-model="replyContent" maxlength="1000" type="textarea" :rows="2" :placeholder="`回复 ${replyTargetNickname}`" />
                         <div><el-button @click="cancelReply">取消</el-button><el-button type="primary" :loading="submittingReply" @click="handleReplySubmit(reply.id)">回复</el-button></div>
                       </div>
                     </article>

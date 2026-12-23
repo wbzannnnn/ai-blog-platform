@@ -21,12 +21,12 @@ const handleSubmit = async (): Promise<void> => {
   }
   loading.value = true
   try {
-    const response = await login(form.value)
+    const response = await login({ ...form.value, username: form.value.username.trim() })
     if (response.code === 200 && response.data) {
       authStore.setSession(response.data)
       ElMessage.success('登录成功')
       const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/'
-      await router.replace(redirect)
+      await router.replace(redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/')
     } else {
       ElMessage.error(response.message || '登录失败')
     }

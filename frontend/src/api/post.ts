@@ -17,6 +17,12 @@ export const getLatestPosts = async (): Promise<ApiResponse<PostResponse[]>> => 
   return axios.get('/posts/public/latest')
 }
 
+export const getMyPosts = async (page = 0, size = 10): Promise<ApiResponse<{ content: PostResponse[], totalElements: number, totalPages: number }>> =>
+  axios.get('/posts/my', { params: { page, size } })
+
+export const getForEdit = async (id: number): Promise<ApiResponse<PostResponse>> =>
+  axios.get('/posts/my/' + id)
+
 export const createPost = async (data: PostCreateRequest): Promise<ApiResponse<PostResponse>> => {
   return axios.post('/posts', data)
 }

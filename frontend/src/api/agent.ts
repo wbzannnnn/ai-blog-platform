@@ -30,6 +30,6 @@ export const getRecommendedQuestions = async (): Promise<ApiResponse<string[]>> 
   return axios.get('/agent/recommended')
 }
 
-export const getAgentOverview = async (): Promise<ApiResponse<AgentOverview>> => {
-  return axios.get('/agent/overview')
+export const getAgentOverview = async (page = 0): Promise<ApiResponse<AgentOverview>> => {
+  return axios.get('/agent/overview', { params: { page } })
 }

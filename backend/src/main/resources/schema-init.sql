@@ -1,5 +1,5 @@
 -- Safe first-start schema for Railway MySQL.
--- Uses IF NOT EXISTS and INSERT IGNORE so restarts do not drop data.
+-- Uses IF NOT EXISTS so restarts do not drop data.
 SET NAMES utf8mb4;
 
 CREATE TABLE IF NOT EXISTS t_users (
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS t_posts (
   author_id BIGINT NOT NULL,
   like_count INT NOT NULL DEFAULT 0,
   view_count INT NOT NULL DEFAULT 0,
-  status ENUM('DRAFT','PUBLISHED','ARCHIVED') NOT NULL,
+  status ENUM('DRAFT','PUBLISHED','ARCHIVED','PENDING_REVIEW') NOT NULL,
   moderation_status ENUM('PENDING','APPROVED','REJECTED') NULL,
   moderation_result TEXT NULL,
   created_at BIGINT NOT NULL,
@@ -88,8 +88,3 @@ CREATE TABLE IF NOT EXISTS t_post_tags (
   CONSTRAINT fk_post_tags_post FOREIGN KEY (post_id) REFERENCES t_posts(id) ON DELETE CASCADE,
   CONSTRAINT fk_post_tags_tag FOREIGN KEY (tag_id) REFERENCES t_tags(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
-
-INSERT IGNORE INTO t_users
-  (id, username, password, email, nickname, role, status, created_at, updated_at)
-VALUES
-  (6, 'zhangsan', '$2a$10$lJWd.rf3ytYuIqM9.GfujOZgMTB92i5EnEiBTk1PD7u.X.YBaiPfO', 'zhangsan@qq.com', '张三', 'USER', 1, UNIX_TIMESTAMP()*1000, UNIX_TIMESTAMP()*1000);

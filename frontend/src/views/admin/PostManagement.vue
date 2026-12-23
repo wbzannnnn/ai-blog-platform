@@ -28,7 +28,7 @@ const loadPosts = async (page = 0) => {
       totalElements.value = response.data.totalElements
     }
   } catch (error) {
-    console.error('加载文章失败', error)
+    ElMessage.error('文章加载失败，请稍后刷新')
   }
 }
 
@@ -86,20 +86,20 @@ onMounted(() => {
   <div class="post-management">
     <div class="page-header">
       <h2 class="page-title">文章管理</h2>
-      <p class="page-subtitle">管理所有博客文章</p>
+      <p class="page-subtitle">管理已发布的文章，待审核内容请前往审核队列</p>
     </div>
 
     <el-card class="content-card">
       <div class="card-header">
         <el-input 
           v-model="searchKeyword" 
-          placeholder="搜索文章标题..." 
+          placeholder="在本页搜索标题"
           class="search-input"
           :prefix-icon="Search"
         />
       </div>
 
-      <el-table :data="filteredPosts" border="false" class="data-table">
+      <el-table :data="filteredPosts" :border="false" class="data-table">
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="title" label="标题" min-width="200">
           <template #default="scope">

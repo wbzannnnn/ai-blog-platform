@@ -1,3 +1,4 @@
+import DOMPurify from 'dompurify'
 import { marked } from 'marked'
 
 export interface TocEntry {
@@ -13,27 +14,21 @@ export interface RenderedMarkdown {
 
 marked.setOptions({ breaks: true, gfm: true })
 
-const blockedElements = 'script, style, iframe, object, embed, form, input, button, textarea, select'
-
-const safeUrl = (value: string): boolean => {
-  const normalized = value.trim().toLowerCase()
-  return !normalized.startsWith('javascript:') && !normalized.startsWith('data:text/html')
-}
-
 export const renderMarkdown = (source: string): RenderedMarkdown => {
-  const rawHtml = marked(source) as string
-  const documentNode = new DOMParser().parseFromString(rawHtml, 'text/html')
-  documentNode.body.querySelectorAll(blockedElements).forEach((element) => element.remove())
-
-  documentNode.body.querySelectorAll<HTMLElement>('*').forEach((element) => {
-    for (const attribute of [...element.attributes]) {
-      const name = attribute.name.toLowerCase()
-      if (name.startsWith('on') || name === 'style') element.removeAttribute(attribute.name)
-      if ((name === 'href' || name === 'src') && !safeUrl(attribute.value)) element.removeAttribute(attribute.name)
-    }
-    if (element.tagName === 'A') {
-      element.setAttribute('rel', 'noopener noreferrer')
-    }
+  const clean = DOMPurify.sanitize(marked(source) as string, {
+    ALLOWED_TAGS: ['p', 'br', 'hr', 'blockquote', 'strong', 'em', 'del', 'code', 'pre', 'a', 'img',
+      'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'ol', 'ul', 'li', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'sup', 'sub'],
+    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'start', 'colspan', 'rowspan'],
+    ALLOW_DATA_ATTR: false,
+    ALLOW_ARIA_ATTR: false
+  })
+  const documentNode = new DOMParser().parseFromString(clean, 'text/html')
+  documentNode.body.querySelectorAll('a').forEach(link => {
+    link.rel = 'noopener noreferrer'
+  })
+  documentNode.body.querySelectorAll('img').forEach(img => {
+    img.loading = 'lazy'
+    img.referrerPolicy = 'no-referrer'
   })
 
   const toc: TocEntry[] = []

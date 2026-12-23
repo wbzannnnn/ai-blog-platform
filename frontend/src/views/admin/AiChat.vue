@@ -13,7 +13,9 @@ interface Message {
   timestamp: number
 }
 
-const initialMessage = '我是博客管理助手，可以查询站点数据、定位文章和协助处理管理任务。'
+const newSessionId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('')
+const sessionId = ref(newSessionId())
+const initialMessage = '可以查询已发布文章和待审核队列。审核、删除等操作请在管理页面完成。'
 const messages = ref<Message[]>([])
 const examples = ref<string[]>([])
 const inputMessage = ref('')
@@ -38,7 +40,7 @@ const sendMessage = async (): Promise<void> => {
   isLoading.value = true
   scrollToBottom()
   try {
-    const response = await sendAdminMessage(message)
+    const response = await sendAdminMessage(message, sessionId.value)
     if (response.code === 200 && response.data) {
       addMessage('assistant', response.data.response, response.data.timestamp)
     } else {
@@ -58,6 +60,7 @@ const askExample = (question: string): void => {
 }
 
 const clearChat = (): void => {
+  sessionId.value = newSessionId()
   messages.value = []
   addMessage('assistant', initialMessage)
   scrollToBottom()
@@ -88,12 +91,12 @@ onMounted(async () => {
 <template>
   <div class="admin-chat">
     <aside class="chat-context">
-      <div><p>MANAGEMENT AI</p><h2>管理助手</h2><span>通过自然语言查询和处理博客管理任务。</span></div>
+      <div><p>MANAGEMENT AI</p><h2>管理助手</h2><span>只读查询文章与审核队列。</span></div>
       <section v-if="examples.length" aria-labelledby="examples-heading">
         <h3 id="examples-heading">常用问题</h3>
         <button v-for="question in examples.slice(0, 6)" :key="question" type="button" :disabled="isLoading" @click="askExample(question)">{{ question }}</button>
       </section>
-      <el-button :disabled="messages.length <= 1" @click="clearChat"><el-icon><Delete /></el-icon>清空对话</el-button>
+      <el-button :disabled="isLoading || messages.length <= 1" @click="clearChat"><el-icon><Delete /></el-icon>清空对话</el-button>
     </aside>
 
     <section class="chat-workspace" aria-label="管理助手对话">

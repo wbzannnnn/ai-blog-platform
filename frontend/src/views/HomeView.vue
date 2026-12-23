@@ -7,16 +7,14 @@ import SiteHeader from '@/components/SiteHeader.vue'
 import { getLatestPosts } from '@/api/post'
 import type { PostResponse } from '@/api/types'
 
-type NewsletterState = 'idle' | 'loading' | 'success' | 'error'
+import { useAuthStore } from '@/stores/auth'
 
+const auth = useAuthStore()
 const router = useRouter()
 const posts = ref<PostResponse[]>([])
 const loading = ref(false)
 const loadError = ref('')
 const searchKeyword = ref('')
-const newsletterEmail = ref('')
-const newsletterState = ref<NewsletterState>('idle')
-
 const loadLatestPosts = async (): Promise<void> => {
   loading.value = true
   loadError.value = ''
@@ -34,19 +32,6 @@ const loadLatestPosts = async (): Promise<void> => {
 const openSearch = async (): Promise<void> => {
   const keyword = searchKeyword.value.trim()
   await router.push({ path: '/articles', query: keyword ? { q: keyword } : { focus: 'search' } })
-}
-
-const subscribe = (): void => {
-  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newsletterEmail.value.trim())
-  if (!validEmail) {
-    newsletterState.value = 'error'
-    return
-  }
-  newsletterState.value = 'loading'
-  window.setTimeout(() => {
-    localStorage.setItem('newsletterEmail', newsletterEmail.value.trim())
-    newsletterState.value = 'success'
-  }, 350)
 }
 
 const formatDate = (timestamp: number): string => new Date(timestamp).toLocaleDateString('zh-CN', {
@@ -103,7 +88,7 @@ onMounted(() => void loadLatestPosts())
         </div>
         <div v-else-if="posts.length" class="article-list">
           <article v-for="post in posts" :key="post.id" class="article-row">
-            <time :datetime="new Date(post.createdAt).toISOString()">{{ formatDate(post.createdAt) }}</time>
+            <time :datetime="new Date(post.createdAt).toISOString()">{{ formatDate(post.updatedAt) }}</time>
             <div class="article-content">
               <div class="article-labels">
                 <span v-for="tag in post.tags?.slice(0, 2)" :key="tag.id">{{ tag.name }}</span>
@@ -125,26 +110,11 @@ onMounted(() => void loadLatestPosts())
         <el-empty v-else description="目前还没有已发布文章" />
       </section>
 
-      <section class="newsletter" aria-labelledby="newsletter-heading">
-        <div><p>MONTHLY DIGEST</p><h2 id="newsletter-heading">每月技术摘要</h2></div>
-        <form novalidate @submit.prevent="subscribe">
-          <label class="visually-hidden" for="home-newsletter-email">邮箱</label>
-          <input
-            id="home-newsletter-email"
-            v-model="newsletterEmail"
-            type="email"
-            autocomplete="email"
-            placeholder="name@example.com"
-            :aria-invalid="newsletterState === 'error'"
-            :disabled="newsletterState === 'loading' || newsletterState === 'success'"
-            @input="newsletterState = 'idle'"
-          />
-          <el-button native-type="submit" type="primary" :loading="newsletterState === 'loading'" :disabled="newsletterState === 'success'">
-            {{ newsletterState === 'success' ? '已记录' : '订阅' }}
-          </el-button>
-          <span v-if="newsletterState === 'error'" class="form-error" role="alert">请输入有效邮箱</span>
-          <span v-if="newsletterState === 'success'" class="form-success" aria-live="polite">已保存在此设备</span>
-        </form>
+      <section class="author-entry" aria-label="创作中心">
+        <div><p>创作中心</p><h2>{{ auth.isLoggedIn ? '继续上次的创作' : '写下你的技术实践' }}</h2></div>
+        <RouterLink :to="auth.isLoggedIn ? '/my-posts' : '/register'">
+          {{ auth.isLoggedIn ? '我的文章与审核进度' : '创建作者账号' }} <el-icon><ArrowRight /></el-icon>
+        </RouterLink>
       </section>
     </main>
     <SiteFooter />
@@ -155,7 +125,7 @@ onMounted(() => void loadLatestPosts())
 .home-page { min-height: 100vh; background: var(--color-canvas); }
 main { width: min(calc(100% - var(--space-8)), var(--content-width)); margin: 0 auto; }
 .masthead { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 460px); align-items: end; gap: var(--space-12); padding: var(--space-12) 0 var(--space-8); border-bottom: 2px solid var(--color-text); }
-.section-heading p, .newsletter > div > p { margin: 0 0 var(--space-2); color: var(--color-brand); font-size: var(--font-size-xs); font-weight: 700; }
+.section-heading p, .author-entry > div > p { margin: 0 0 var(--space-2); color: var(--color-brand); font-size: var(--font-size-xs); font-weight: 700; }
 .masthead h1 { margin: 0; font-family: var(--font-serif); font-size: var(--font-size-3xl); line-height: var(--line-height-tight); }
 .masthead-side > p { margin: 0 0 var(--space-5); color: var(--color-text-secondary); font-family: var(--font-serif); font-size: var(--font-size-lg); }
 .home-search { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); border-bottom: 1px solid var(--color-border-strong); }
@@ -170,7 +140,7 @@ main { width: min(calc(100% - var(--space-8)), var(--content-width)); margin: 0 
 .function-nav a:hover .arrow { transform: translateX(var(--space-1)); }
 .latest-section { padding: var(--space-10) 0 var(--space-12); }
 .section-heading { display: flex; align-items: end; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-5); }
-.section-heading h2, .newsletter h2 { margin: 0; font-family: var(--font-serif); font-size: var(--font-size-2xl); }
+.section-heading h2, .author-entry h2 { margin: 0; font-family: var(--font-serif); font-size: var(--font-size-2xl); }
 .section-heading > a { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-brand); font-size: var(--font-size-sm); text-decoration: none; }
 .article-list { border-top: 2px solid var(--color-text); }
 .article-row { display: grid; grid-template-columns: 140px minmax(0, 1fr) auto; gap: var(--space-6); padding: var(--space-6) 0; border-bottom: 1px solid var(--color-border); }
@@ -184,13 +154,8 @@ main { width: min(calc(100% - var(--space-8)), var(--content-width)); margin: 0 
 .article-arrow:hover { color: var(--color-brand); transform: translateX(var(--space-1)); }
 .loading-state, .error-state { max-width: 760px; padding: var(--space-8) 0; }
 .error-state { color: var(--color-danger); }
-.newsletter { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(320px, 1fr); align-items: center; gap: var(--space-8); padding: var(--space-8) 0; border-top: 2px solid var(--color-text); }
-.newsletter form { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
-.newsletter input { min-width: 0; padding: var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); }
-.form-error, .form-success { position: absolute; top: calc(100% + var(--space-1)); left: 0; font-size: var(--font-size-xs); }
-.form-error { color: var(--color-danger); }
-.form-success { color: var(--color-brand); }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.author-entry { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(320px, 1fr); align-items: center; gap: var(--space-8); padding: var(--space-8) 0; border-top: 2px solid var(--color-text); }
+.author-entry a { display: inline-flex; align-items: center; justify-self: start; gap: 12px; color: var(--color-brand); text-decoration: none; font-weight: 600; }
 @media (max-width: 760px) {
   main { width: calc(100% - var(--space-6)); }
   .masthead { grid-template-columns: 1fr; gap: var(--space-5); padding: var(--space-8) 0 var(--space-6); }
@@ -202,6 +167,6 @@ main { width: min(calc(100% - var(--space-8)), var(--content-width)); margin: 0 
   .article-row { grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-3); }
   .article-row > time { grid-column: 1 / -1; }
   .article-title { font-size: var(--font-size-lg); }
-  .newsletter { grid-template-columns: 1fr; gap: var(--space-5); }
+  .author-entry { grid-template-columns: 1fr; gap: var(--space-5); }
 }
 </style>

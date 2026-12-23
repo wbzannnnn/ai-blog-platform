@@ -21,12 +21,12 @@ export const getPendingPosts = async (page: number = 0, size: number = 10): Prom
   return axios.get(`/admin/posts/pending?page=${page}&size=${size}`)
 }
 
-export const approvePost = async (id: number): Promise<ApiResponse<PostResponse>> => {
-  return axios.post(`/admin/posts/${id}/approve`)
+export const approvePost = async (id: number, version: number): Promise<ApiResponse<PostResponse>> => {
+  return axios.post(`/admin/posts/${id}/approve`, null, { params: { version } })
 }
 
-export const rejectPost = async (id: number, reason: string): Promise<ApiResponse<PostResponse>> => {
-  return axios.post(`/admin/posts/${id}/reject`, { reason })
+export const rejectPost = async (id: number, version: number, reason: string): Promise<ApiResponse<PostResponse>> => {
+  return axios.post(`/admin/posts/${id}/reject`, { reason }, { params: { version } })
 }
 
 export const deletePostAsAdmin = async (id: number): Promise<ApiResponse<void>> => {

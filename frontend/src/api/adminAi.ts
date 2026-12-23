@@ -12,8 +12,8 @@ export interface AdminCapabilities {
   exampleQuestions: string[]
 }
 
-export const sendAdminMessage = async (message: string): Promise<ApiResponse<AdminChatResult>> => {
-  return axios.post('/ai/chat', { message })
+export const sendAdminMessage = async (message: string, conversationId: string): Promise<ApiResponse<AdminChatResult>> => {
+  return axios.post('/ai/chat', { message, conversationId })
 }
 
 export const getAdminCapabilities = async (): Promise<ApiResponse<AdminCapabilities>> => {
